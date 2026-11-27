@@ -1402,6 +1402,31 @@ connect();
       if (list.length > n) { sel = -1; setTool('cursor'); }
     };
   }
+  // ---- v20: horizontal ray tool ----
+  {
+    ONE.hray = 1;
 
+    const geo20 = geo;
+    geo = function (d, pw, ph) {
+      if (d.type === 'hray') {
+        const x = X(d.pts[0].t), y = Y(d.pts[0].p);
+        if (x === null || y === null) return null;
+        return [[x, y, pw, y]];
+      }
+      return geo20(d, pw, ph);
+    };
+
+    const hb = document.createElement('button');
+    hb.type = 'button';
+    hb.className = 'ib';
+    hb.title = 'H-Ray';
+    hb.setAttribute('aria-label', 'H-Ray');
+    hb.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.2"/><line x1="7.2" y1="12" x2="21" y2="12"/><polyline points="17.5 8.5 21 12 17.5 15.5"/></svg>';
+    hb.onclick = () => setTool('hray');
+    btns.hline.after(hb);
+    btns.hray = hb;
+    TOOLS.push(['hray', 'H-Ray']);
+    refreshBar();
+  }
 
 })();
