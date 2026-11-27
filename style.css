@@ -1,0 +1,24 @@
+:root { --bg:#0E1420; --panel:#151C2B; --line:#26324A; --text:#D8DEE9; --mute:#8593AB; --up:#2EC4A0; --down:#F2644F; --accent:#E8B04A; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+select, input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 15px; min-width: 0; }
+select { flex: 1 1 200px; }
+input { flex: 1 1 120px; }
+#tf { display: flex; gap: 4px; flex-wrap: wrap; }
+#tf button, #fit { background: transparent; color: var(--mute); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font-size: 14px; cursor: pointer; }
+#tf button.on { color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+#price { margin-left: auto; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#chart { flex: 1; min-height: 0; }
+footer { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; font-size: 12px; color: var(--mute); background: var(--panel); border-top: 1px solid var(--line); }
+#status.bad { color: var(--down); }
+#sw { position: relative; flex: 1 1 140px; min-width: 0; }
+#sw input { width: 100%; }
+#sug { position: absolute; top: calc(100% + 4px); left: 0; width: max(100%, 240px); max-width: 92vw; max-height: 50vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; z-index: 50; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+#sug[hidden] { display: none; }
+#sug .item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; background: transparent; color: var(--text); border: 0; border-bottom: 1px solid var(--line); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+#sug .item:last-child { border-bottom: 0; }
+#sug .item:active { background: var(--bg); }
+#sug small { color: var(--mute); font-size: 12px; }
+#sug .none { padding: 12px; color: var(--mute); font-size: 14px; }
