@@ -1664,5 +1664,39 @@ connect();
     };
     mAl.onclick = () => { mn.hidden = true; openAl(); };
   }
+  
+  // ---- v22: installable app ----
+  {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
+    try {
+      const c = document.createElement('canvas');
+      c.width = c.height = 180;
+      const g = c.getContext('2d');
+      g.fillStyle = '#131722';
+      g.fillRect(0, 0, 180, 180);
+      g.lineWidth = 6;
+      g.lineCap = 'round';
+      [[56, 42, 138, 62, 54, '#26A69A'], [90, 32, 116, 46, 54, '#EF5350'], [124, 52, 148, 74, 54, '#26A69A']].forEach(k => {
+        g.strokeStyle = k[5]; g.fillStyle = k[5];
+        g.beginPath(); g.moveTo(k[0], k[1]); g.lineTo(k[0], k[2]); g.stroke();
+        g.fillRect(k[0] - 11, k[3], 22, k[4]);
+      });
+      const l = document.createElement('link');
+      l.rel = 'apple-touch-icon';
+      l.href = c.toDataURL('image/png');
+      document.head.appendChild(l);
+    } catch (e) {}
+
+    const standalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    let ip = null;
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); ip = e; });
+    const mi = el('button', '', mn, 'Install app');
+    if (standalone()) mi.style.display = 'none';
+    mi.onclick = () => {
+      mn.hidden = true;
+      if (ip) { ip.prompt(); ip = null; }
+      else alert('To install: tap the Share button in Safari, choose "Add to Home Screen", then open Tradewatch from your home screen.');
+    };
+  }
 })();
