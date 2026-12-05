@@ -1699,4 +1699,104 @@ connect();
       else alert('To install: tap the Share button in Safari, choose "Add to Home Screen", then open Tradewatch from your home screen.');
     };
   }
+    // ---- v23: push notifications (alerts when the app is closed) ----
+  {
+    const WORKER = 'https://tradewatch-alerts.tukurrasheed19.workers.dev';
+    const VAPID_PUB = 'BBWaUMPs43GO5c8U7aqAxYG3Y9WZzGlFUYVzfDT8UhSVdru1HTjnp516OwyDOOoQbEjgWYsqBnL0kdQ9grewgTA';
+    const b64 = s => {
+      s = s.replace(/-/g, '+').replace(/_/g, '/');
+      while (s.length % 4) s += '=';
+      const r = atob(s), a = new Uint8Array(r.length);
+      for (let i = 0; i < r.length; i++) a[i] = r.charCodeAt(i);
+      return a;
+    };
+    const standalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    let lastSig = '';
+
+    function say(t, bad) { setStatus(t, bad); setTimeout(() => setStatus('Live'), 4000); }
+    async function getSub() {
+      const reg = await navigator.serviceWorker.ready;
+      return reg.pushManager.getSubscription();
+    }
+    async function post(path, body) {
+      const r = await fetch(WORKER + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return r.json();
+    }
+    function collect() {
+      const out = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || k.indexOf('draw_') !== 0) continue;
+          const s = k.slice(5);
+          let arr = [];
+          if (s === cur) arr = list;
+          else { try { arr = JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) {} }
+          (Array.isArray(arr) ? arr : []).forEach(d => {
+            if (d && d.type === 'alert' && d.pts && d.pts[0]) out.push({ sym: s, p: d.pts[0].p });
+          });
+        }
+      } catch (e) {}
+      return out.sort((a, b) => a.sym.localeCompare(b.sym) || a.p - b.p);
+    }
+    async function sync(force) {
+      if (store.get('push', '0') !== '1') return;
+      const sub = await getSub();
+      if (!sub) return;
+      const payload = { sub: sub.toJSON(), alerts: collect(), pct: +store.get('adist', '0.1') };
+      const sig = JSON.stringify([payload.alerts, payload.pct, sub.endpoint]);
+      if (!force && sig === lastSig) return;
+      try { const r = await post('/sync', payload); if (r.ok) lastSig = sig; } catch (e) {}
+    }
+    async function enable() {
+      if (!supported()) { alert('This browser does not support notifications.'); return; }
+      if (isApple() && !standalone()) {
+        alert('On iPhone, open Tradewatch from its Home Screen icon first (Share, then Add to Home Screen), then turn notifications on there.');
+        return;
+      }
+      if (VAPID_PUB.indexOf('PASTE') === 0) { alert('The public key is not set in script.js yet.'); return; }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') { say('Notifications are blocked. Allow them in Settings.', true); return; }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID_PUB) });
+      store.set('push', '1');
+      lastSig = '';
+      await sync(true);
+      say('Notifications are on');
+    }
+    async function disable() {
+      try {
+        const sub = await getSub();
+        if (sub) { await post('/unsub', { sub: sub.toJSON() }); await sub.unsubscribe(); }
+      } catch (e) {}
+      store.set('push', '0');
+      lastSig = '';
+      say('Notifications are off');
+    }
+    async function testPush() {
+      try {
+        const sub = await getSub();
+        if (!sub || store.get('push', '0') !== '1') { say('Turn notifications on first', true); return; }
+        const r = await post('/test', { sub: sub.toJSON() });
+        say(r.ok ? 'Test sent. Check your notifications' : 'Test failed: ' + (r.status || r.error), !r.ok);
+      } catch (e) { say('Could not reach the alert server', true); }
+    }
+
+    const mP = el('button', '', mn), mT = el('button', '', mn, 'Send test notification');
+    const lab = () => { mP.textContent = 'Notifications: ' + (store.get('push', '0') === '1' ? 'On' : 'Off'); };
+    lab();
+    bMn.addEventListener('click', lab);
+    mP.onclick = async () => {
+      mn.hidden = true;
+      try { if (store.get('push', '0') === '1') await disable(); else await enable(); }
+      catch (e) { say('Could not change notifications: ' + (e && e.message || e), true); }
+      lab();
+    };
+    mT.onclick = () => { mn.hidden = true; testPush(); };
+    setInterval(() => { sync(false).catch(() => {}); }, 5000);
+    sync(true).catch(() => {});
+  }
 })();
