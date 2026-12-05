@@ -1428,5 +1428,241 @@ connect();
     TOOLS.push(['hray', 'H-Ray']);
     refreshBar();
   }
+    // ---- v21: proximity alerts (in-app) ----
+  {
+    ONE.alert = 1;
+    const AMBER = '#F59E0B', DISTS = ['0.05', '0.1', '0.25', '0.5', '1'];
+    const distPct = () => +store.get('adist', '0.1');
+    const subs = new Map(), armed = new Map(), lastP = new Map();
+    let ac = null, rq = 0, cache = [], cacheT = 0;
+
+    const cs = document.createElement('style');
+    cs.textContent = `
+      #toasts{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:90;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+      .toast{pointer-events:auto;background:#1E222D;color:#fff;border-left:5px solid #F59E0B;border-radius:10px;padding:12px 14px;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+      .toast b{display:block;margin-bottom:2px}
+      #als{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+      #als[hidden]{display:none}
+      #alc{width:100%;max-height:70vh;overflow-y:auto;background:var(--panel);color:var(--text);border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))}
+      #alc h3{margin:0 0 8px;font-size:16px}
+      .ar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line);font-size:15px}
+      .ar button,#alc .tb{background:transparent;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 12px;font-size:14px}`;
+    document.head.appendChild(cs);
+
+    function allAlerts(force) {
+      if (!force && Date.now() - cacheT < 1000) return cache;
+      const out = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || k.indexOf('draw_') !== 0) continue;
+          const s = k.slice(5);
+          let arr = [];
+          if (s === cur) arr = list;
+          else { try { arr = JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) {} }
+          (Array.isArray(arr) ? arr : []).forEach(d => {
+            if (d && d.type === 'alert' && d.pts && d.pts[0]) out.push({ sym: s, d: d });
+          });
+        }
+      } catch (e) {}
+      cache = out; cacheT = Date.now();
+      return out;
+    }
+
+    function unlock() {
+      try {
+        ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+        if (ac.state === 'suspended') ac.resume();
+      } catch (e) {}
+    }
+    document.addEventListener('pointerdown', unlock, { passive: true });
+    function beep() {
+      if (!ac) return;
+      try {
+        [0, 0.25, 0.5].forEach(d => {
+          const o = ac.createOscillator(), g = ac.createGain();
+          o.frequency.value = 880; g.gain.value = 0.15;
+          o.connect(g); g.connect(ac.destination);
+          o.start(ac.currentTime + d); o.stop(ac.currentTime + d + 0.15);
+        });
+      } catch (e) {}
+    }
+
+    const tw = el('div', 'toasts', document.body);
+    function toast(title, body) {
+      const t = document.createElement('div');
+      t.className = 'toast';
+      const b = document.createElement('b'); b.textContent = title;
+      const s = document.createElement('span'); s.textContent = body;
+      t.appendChild(b); t.appendChild(s);
+      t.onclick = () => t.remove();
+      tw.appendChild(t);
+      setTimeout(() => t.remove(), 12000);
+    }
+    function notify(title, body) {
+      toast(title, body);
+      beep();
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+      try { if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification(title, { body: body }); } catch (e) {}
+    }
+    function askPerm() {
+      try { if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission(); } catch (e) {}
+    }
+
+    function check(sym, price) {
+      if (!isFinite(price)) return;
+      const now = Date.now(), lp = lastP.get(sym);
+      allAlerts().forEach(a => {
+        if (a.sym !== sym) return;
+        const p = a.d.pts[0].p, band = p * distPct() / 100, key = sym + '|' + p;
+        if (!armed.has(key)) armed.set(key, true);
+        const crossed = lp && now - lp.t < 60000 && (lp.p - p) * (price - p) < 0;
+        const near = Math.abs(price - p) <= band || crossed;
+        if (armed.get(key) && near) {
+          armed.set(key, false);
+          const dp = Math.max(2, decimals(p));
+          notify(nice(sym), 'Price ' + price.toFixed(dp) + ' is near your level ' + p.toFixed(dp));
+        } else if (!armed.get(key) && Math.abs(price - p) > band * 2) {
+          armed.set(key, true);
+        }
+      });
+      lastP.set(sym, { p: price, t: now });
+    }
+
+    const suA = series.update;
+    series.update = c => { suA(c); check(cur, c.close); };
+
+    const hookA = sock => {
+      const h = sock && sock.onmessage;
+      if (!h || sock.__al) return;
+      sock.__al = true;
+      sock.onmessage = e => {
+        if (typeof e.data === 'string' && e.data.indexOf('"tick"') !== -1) {
+          let d = null;
+          try { d = JSON.parse(e.data); } catch (x) {}
+          if (d && d.msg_type === 'tick' && d.tick) {
+            if (d.subscription && subs.has(d.tick.symbol)) subs.set(d.tick.symbol, d.subscription.id);
+            check(d.tick.symbol, +d.tick.quote);
+            return;
+          }
+        }
+        h(e);
+      };
+    };
+    hookA(ws);
+    const connA = connect;
+    connect = function () {
+      connA();
+      hookA(ws);
+      ws.addEventListener('open', () => subs.clear());
+    };
+    setInterval(() => {
+      const want = new Set();
+      allAlerts().forEach(a => { if (a.sym !== cur) want.add(a.sym); });
+      want.forEach(s => {
+        if (!subs.has(s) && ws && ws.readyState === 1) {
+          subs.set(s, null);
+          send({ ticks: s, subscribe: 1, req_id: 8000 + (++rq % 900) });
+        }
+      });
+      subs.forEach((id, s) => {
+        if (!want.has(s) && id) { send({ forget: id }); subs.delete(s); }
+      });
+    }, 2000);
+
+    const geoA = geo;
+    geo = function (d, pw, ph) {
+      if (d.type === 'alert') {
+        const y = Y(d.pts[0].p);
+        return y === null ? null : [[0, y, pw, y]];
+      }
+      return geoA(d, pw, ph);
+    };
+    const pAl = paint;
+    paint = function (g, d, on, pw, ph) {
+      if (d.type !== 'alert') { pAl(g, d, on, pw, ph); return; }
+      const p = d.pts[0].p, y = Y(p);
+      if (y === null) return;
+      const band = p * distPct() / 100, y1 = Y(p + band), y2 = Y(p - band);
+      g.save();
+      if (y1 !== null && y2 !== null) {
+        g.globalAlpha = 0.12; g.fillStyle = d.color;
+        g.fillRect(0, Math.min(y1, y2), pw, Math.abs(y2 - y1));
+        g.globalAlpha = 1;
+      }
+      g.strokeStyle = d.color; g.lineWidth = on ? 2.25 : 1.5; g.setLineDash([6, 4]);
+      g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke();
+      g.setLineDash([]);
+      g.fillStyle = d.color; g.font = '11px system-ui, sans-serif';
+      g.fillText('🔔 ' + p.toFixed(prec), 6, y - 5);
+      g.restore();
+    };
+    const commitA = commit;
+    commit = function () {
+      if (pending && pending.type === 'alert') { pending.color = AMBER; askPerm(); unlock(); }
+      commitA();
+    };
+
+    const ab = document.createElement('button');
+    ab.type = 'button'; ab.className = 'ib'; ab.title = 'Alert';
+    ab.setAttribute('aria-label', 'Alert');
+    ab.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/></svg>';
+    ab.onclick = () => setTool('alert');
+    (btns.hray || btns.hline).after(ab);
+    btns.alert = ab;
+    TOOLS.push(['alert', 'Alert']);
+    refreshBar();
+
+    function removeAlert(a) {
+      if (a.sym === cur) {
+        const i = list.indexOf(a.d);
+        if (i >= 0) { list.splice(i, 1); sel = -1; changed(); }
+      } else {
+        try {
+          const arr = JSON.parse(store.get('draw_' + a.sym, '[]'));
+          const j = arr.findIndex(x => x && x.type === 'alert' && x.pts[0].p === a.d.pts[0].p);
+          if (j >= 0) { arr.splice(j, 1); store.set('draw_' + a.sym, JSON.stringify(arr)); }
+        } catch (e) {}
+      }
+      cacheT = 0;
+    }
+
+    const als = el('div', 'als', document.body);
+    als.hidden = true;
+    const alc = el('div', 'alc', als);
+    als.onclick = e => { if (e.target === als) als.hidden = true; };
+    function openAl() {
+      alc.textContent = '';
+      el('h3', '', alc, 'Alerts: notify within ' + distPct() + '% of the level');
+      const items = allAlerts(true);
+      if (!items.length) el('div', '', alc, 'No alerts yet. Open the pencil, pick the bell, aim the cross and tap.').className = 'ar';
+      items.forEach(a => {
+        const row = el('div', '', alc);
+        row.className = 'ar';
+        const p = a.d.pts[0].p;
+        el('div', '', row, nice(a.sym) + ' · ' + p.toFixed(Math.max(2, decimals(p))));
+        el('button', '', row, 'Delete').onclick = () => { removeAlert(a); openAl(); };
+      });
+      const t = el('button', '', alc, 'Send a test alert');
+      t.className = 'tb';
+      t.style.marginTop = '10px';
+      t.onclick = () => { unlock(); askPerm(); notify('Tradewatch test', 'Alerts are working on this device.'); };
+      als.hidden = false;
+    }
+
+    const mAl = el('button', '', mn), mDi = el('button', '', mn);
+    const labels = () => {
+      mAl.textContent = 'Alerts (' + allAlerts(true).length + ')';
+      mDi.textContent = 'Alert distance: ' + distPct() + '%';
+    };
+    labels();
+    bMn.addEventListener('click', labels);
+    mDi.onclick = () => {
+      const i = DISTS.indexOf(String(distPct()));
+      store.set('adist', DISTS[(i + 1) % DISTS.length]);
+      labels(); dirty = true;
+    };
+    mAl.onclick = () => { mn.hidden = true; openAl(); };
+  }
 
 })();
