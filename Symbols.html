@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Symbols</title>
+<body style="font-family:system-ui;padding:14px">
+<h3>Deriv symbols</h3>
+<button id="go" style="padding:12px 16px;font-size:16px">Run test</button>
+<pre id="out" style="white-space:pre-wrap;font-size:13px"></pre>
+<script>
+const out=document.getElementById('out');
+const log=t=>{out.textContent+=t+'\n'};
+const cands=['frxXAUUSD','frxXAGUSD','frxXPDUSD','frxXPTUSD','cryBTCUSD','cryETHUSD','cryBNBUSD','cryXRPUSD','crySOLUSD','cryLTCUSD'];
+document.getElementById('go').onclick=()=>{
+  out.textContent='';
+  const ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
+  let i=0;
+  const nextProbe=()=>{
+    if(i>=cands.length){log('Done');ws.close();return;}
+    ws.send(JSON.stringify({ticks_history:cands[i],end:'latest',count:1,style:'candles',granularity:3600,adjust_start_time:1,req_id:100+i}));
+  };
+  ws.onopen=()=>{log('Connected');ws.send(JSON.stringify({active_symbols:'brief',req_id:1}));};
+  ws.onerror=()=>log('Connection error');
+  ws.onmessage=e=>{
+    const d=JSON.parse(e.data);
+    if(d.req_id===1){
+      if(d.error){log('List ERROR: '+d.error.message);}
+      else{
+        const a=d.active_symbols||[];
+        const m={};
+        a.forEach(x=>{m[x.market]=(m[x.market]||0)+1;});
+        log('Markets: '+Object.keys(m).map(k=>k+' '+m[k]).join(', '));
+        const re=/XAU|XAG|XPD|XPT|BTC|ETH|SOL|XRP|BNB|LTC|DOGE/i;
+        a.filter(x=>re.test(x.underlying_symbol)).forEach(x=>log(x.underlying_symbol+' | '+x.market+' | '+x.underlying_symbol_name));
+      }
+      log('--- direct tests ---');
+      nextProbe();
+      return;
+    }
+    if(d.req_id===100+i){
+      log(cands[i]+': '+(d.error?'ERROR '+d.error.message:(d.candles&&d.candles.length?'ok':'no data')));
+      i++; nextProbe();
+    }
+  };
+};
+</script>
