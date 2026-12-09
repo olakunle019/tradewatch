@@ -873,7 +873,7 @@ connect();
     let g = '';
     sl.textContent = '';
     [...chips.children].forEach(b => b.classList.toggle('on', TFS[b.textContent.toLowerCase()] === gran));
-    all.filter(x => !t || norm(x.display_name + x.symbol).includes(t)).slice(0, 80).forEach(x => {
+    all.filter(x => !t || norm(x.display_name + x.symbol).includes(t)).slice(80, 500).forEach(x => {
       if (x.group !== g) { g = x.group; el('div', '', sl, g).className = 'gh'; }
       const b = el('button', '', sl, x.display_name);
       b.className = 'it' + (x.symbol === cur ? ' on' : '');
