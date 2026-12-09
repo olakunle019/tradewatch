@@ -1799,4 +1799,27 @@ connect();
     setInterval(() => { sync(false).catch(() => {}); }, 5000);
     sync(true).catch(() => {});
   }
+    // ---- v24: free crosshair, steadier history loading ----
+  {
+    chart.applyOptions({ crosshair: { mode: LightweightCharts.CrosshairMode.Normal } });
+
+    let touchAt = 0, switchAt = 0;
+    const mark = () => { touchAt = Date.now(); };
+    ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'wheel'].forEach(ev => chartEl.addEventListener(ev, mark, { passive: true }));
+    const sub0 = subscribe;
+    subscribe = function () { switchAt = Date.now(); sub0(); };
+
+    const send1 = send;
+    send = function (o) {
+      const older = o && o.req_id >= 9000 && o.ticks_history && o.end !== 'latest';
+      if (older && (Date.now() - touchAt > 1500 || Date.now() - switchAt < 3000)) {
+        const id = o.req_id;
+        setTimeout(() => {
+          if (ws && ws.onmessage) ws.onmessage({ data: JSON.stringify({ req_id: id, error: { message: 'skip' } }) });
+        }, 0);
+        return;
+      }
+      send1(o);
+    };
+  }
 })();
