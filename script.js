@@ -1822,4 +1822,65 @@ connect();
       send1(o);
     };
   }
+    // ---- v25: discover metals and crypto straight from Deriv ----
+  {
+    const CAND = ['frxXAUUSD', 'frxXAGUSD', 'frxXPDUSD', 'frxXPTUSD', 'cryBTCUSD', 'cryETHUSD', 'cryBNBUSD', 'cryXRPUSD', 'crySOLUSD', 'cryLTCUSD', 'cryBCHUSD', 'cryDOGUSD', 'cryADAUSD'];
+    let found = [];
+    try { found = JSON.parse(store.get('extra_syms', '[]')); } catch (e) { found = []; }
+    const wanted = new Map();
+
+    function addSym(s) {
+      if (all.some(x => x.symbol === s)) return false;
+      const g = groupOf(s, '');
+      if (!g) return false;
+      all.push({ symbol: s, group: g, display_name: nice(s) });
+      all.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) ||
+        a.display_name.localeCompare(b.display_name, undefined, { numeric: true }));
+      return true;
+    }
+    function probe() {
+      if (!ws || ws.readyState !== 1) return;
+      let added = false;
+      found.forEach(s => { if (addSym(s)) added = true; });
+      if (added) renderList();
+      CAND.forEach((s, i) => {
+        if (all.some(x => x.symbol === s)) return;
+        const id = 7000 + i;
+        wanted.set(id, s);
+        send({ ticks_history: s, end: 'latest', count: 1, style: 'candles', granularity: 3600, adjust_start_time: 1, req_id: id });
+      });
+      setTimeout(() => {
+        const n = all.filter(x => x.group === 'Metals' || x.group === 'Crypto').length;
+        setStatus('Metals and crypto available: ' + n);
+        setTimeout(() => setStatus('Live'), 4000);
+      }, 5000);
+    }
+
+    const hookD = sock => {
+      const h = sock && sock.onmessage;
+      if (!h || sock.__dv) return;
+      sock.__dv = true;
+      sock.onmessage = e => {
+        if (typeof e.data === 'string' && e.data.indexOf('req_id') !== -1) {
+          let d = null;
+          try { d = JSON.parse(e.data); } catch (x) {}
+          if (d && wanted.has(d.req_id)) {
+            const s = wanted.get(d.req_id);
+            wanted.delete(d.req_id);
+            if (!d.error && d.candles && d.candles.length && addSym(s)) {
+              if (found.indexOf(s) < 0) { found.push(s); store.set('extra_syms', JSON.stringify(found)); }
+              renderList();
+            }
+            return;
+          }
+        }
+        h(e);
+      };
+    };
+    hookD(ws);
+    const connD = connect;
+    connect = function () { connD(); hookD(ws); };
+    const lsD = loadSymbols;
+    loadSymbols = function (list) { lsD(list); setTimeout(probe, 600); };
+  }
 })();
