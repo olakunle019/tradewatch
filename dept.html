@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>History depth</title>
+<body style="font-family:system-ui;padding:14px">
+<h3>History depth</h3>
+<button id="go" style="padding:12px 16px;font-size:16px">Run test</button>
+<pre id="out" style="white-space:pre-wrap;font-size:13px"></pre>
+<script>
+const out=document.getElementById('out');
+const log=t=>{out.textContent+=t+'\n'};
+const D=t=>new Date(t*1000).toISOString().slice(0,10);
+const now=Math.floor(Date.now()/1000);
+const tests=[];
+['R_100','frxEURUSD','frxXAUUSD'].forEach(s=>{
+  [[86400,'1d'],[3600,'1h']].forEach(g=>{
+    [300,365,400,730,1825].forEach(n=>tests.push({s:s,g:g[0],gl:g[1],n:n}));
+  });
+});
+tests.push({s:'R_100',g:604800,gl:'1w',n:0});
+document.getElementById('go').onclick=()=>{
+  out.textContent='';
+  const ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
+  let i=0;
+  const next=()=>{
+    if(i>=tests.length){log('Done');ws.close();return;}
+    const t=tests[i];
+    const end=t.n?String(now-t.n*86400):'latest';
+    ws.send(JSON.stringify({ticks_history:t.s,start:1,end:end,count:3,style:'candles',granularity:t.g,adjust_start_time:1,req_id:i+1}));
+  };
+  ws.onopen=()=>{log('Connected');next();};
+  ws.onerror=()=>log('Connection error');
+  ws.onmessage=e=>{
+    const d=JSON.parse(e.data), t=tests[i];
+    if(!t||d.req_id!==i+1)return;
+    const head=t.s+' '+t.gl+(t.n?', ending '+t.n+' days ago: ':', latest: ');
+    if(d.error) log(head+'ERROR '+d.error.message);
+    else if(d.candles&&d.candles.length) log(head+d.candles.length+' candles, last on '+D(d.candles[d.candles.length-1].epoch));
+    else log(head+'none');
+    i++; next();
+  };
+};
+</script>
