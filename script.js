@@ -2030,4 +2030,37 @@ connect();
       } catch (e) { d2.textContent = 'readout2 error: ' + e.message; }
     })();
   }
+    // ---- v30: exact positions for points between candles ----
+  {
+    let tg2 = gran;
+    const sdF = series.setData;
+    series.setData = d => { tg2 = gran; sdF(d); };
+
+    const coordOf = l => {
+      const n = times.length;
+      if (!n) return null;
+      const c = i => ts.logicalToCoordinate(i);
+      if (n < 2) return c(l);
+      const k = Math.min(10, n - 1);
+      if (l >= n - 1) {
+        const a = c(n - 1 - k), b = c(n - 1);
+        if (a === null || b === null) return null;
+        return b + (l - (n - 1)) * (b - a) / k;
+      }
+      if (l <= 0) {
+        const a = c(0), b = c(k);
+        if (a === null || b === null) return null;
+        return a + l * (b - a) / k;
+      }
+      const i = Math.floor(l), a = c(i), b = c(i + 1);
+      if (a === null || b === null) return null;
+      return a + (l - i) * (b - a);
+    };
+    X = function (t) {
+      if (gran !== tg2) return null;
+      const l = t2l(t);
+      return l === null ? null : coordOf(l);
+    };
+    dirty = true;
+  }
 })();
