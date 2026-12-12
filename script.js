@@ -1988,4 +1988,46 @@ connect();
     }
     show();
   }
+    // ---- v29: steady drawing positions near the newest candle ----
+  {
+    const edgeX = l => {
+      const n = times.length;
+      if (!n) return null;
+      if (l >= 0 && l <= n - 1) return ts.logicalToCoordinate(l);
+      const k = Math.min(10, n - 1);
+      if (k < 1) return ts.logicalToCoordinate(l);
+      if (l > n - 1) {
+        const a = ts.logicalToCoordinate(n - 1), b = ts.logicalToCoordinate(n - 1 - k);
+        if (a === null || b === null) return null;
+        return a + (l - (n - 1)) * (a - b) / k;
+      }
+      const a = ts.logicalToCoordinate(0), b = ts.logicalToCoordinate(k);
+      if (a === null || b === null) return null;
+      return a + l * (b - a) / k;
+    };
+    const Xp = X;
+    X = function (t) {
+      if (Xp(t) === null) return null;
+      const l = t2l(t);
+      return l === null ? null : edgeX(l);
+    };
+    dirty = true;
+
+    const d2 = document.createElement('div');
+    d2.style.cssText = 'position:absolute;left:8px;top:170px;z-index:20;background:rgba(0,0,0,.72);color:#ff9;font:10px/1.3 monospace;padding:4px 6px;pointer-events:none;white-space:pre';
+    chartEl.appendChild(d2);
+    let c29 = 0;
+    (function loop29() {
+      requestAnimationFrame(loop29);
+      if (++c29 % 30) return;
+      try {
+        const n = times.length;
+        const f = i => { const v = ts.logicalToCoordinate(i); return v === null ? 'null' : Math.round(v); };
+        let s = 'raw x at ' + [n - 2, n - 1, n, n + 1, n + 4].map(i => i + ':' + f(i)).join('  ') + '\n';
+        const last = list.length ? list[list.length - 1] : null;
+        if (last) s += last.type + ' corners x: ' + last.pts.map(q => { const x = X(q.t); return x === null ? 'null' : Math.round(x); }).join(', ');
+        d2.textContent = s;
+      } catch (e) { d2.textContent = 'readout2 error: ' + e.message; }
+    })();
+  }
 })();
