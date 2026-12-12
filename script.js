@@ -1883,4 +1883,87 @@ connect();
     const lsD = loadSymbols;
     loadSymbols = function (list) { lsD(list); setTimeout(probe, 600); };
   }
+    // ---- v27a: drawings stay locked to the right timeframe ----
+  {
+    let tg = gran;
+    const sdG = series.setData;
+    series.setData = d => { tg = gran; sdG(d); };
+
+    t2l = function (t) {
+      const n = times.length;
+      if (!n) return null;
+      if (t <= times[0]) return (t - times[0]) / tg;
+      if (t >= times[n - 1]) return (n - 1) + (t - times[n - 1]) / tg;
+      let lo = 0, hi = n - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (times[m] <= t) lo = m; else hi = m; }
+      return lo + (t - times[lo]) / (times[hi] - times[lo]);
+    };
+    l2t = function (l) {
+      const n = times.length;
+      if (!n) return null;
+      if (l <= 0) return times[0] + l * tg;
+      if (l >= n - 1) return times[n - 1] + (l - (n - 1)) * tg;
+      const i = Math.floor(l);
+      return times[i] + (l - i) * (times[i + 1] - times[i]);
+    };
+    X = function (t) {
+      if (gran !== tg) return null;
+      const l = t2l(t);
+      return l === null ? null : ts.logicalToCoordinate(l);
+    };
+    const r0 = render;
+    render = function () {
+      try { r0(); } catch (e) {}
+    };
+    dirty = true;
+  }
+
+  // ---- v27b: drawing toolbar visible at launch ----
+  {
+    const bp2 = bPen.onclick;
+    bPen.onclick = () => { bp2(); store.set('tools', bar.classList.contains('open') ? '1' : '0'); };
+    if (store.get('tools', '1') !== '0') {
+      bar.classList.add('open');
+      ud.classList.add('open');
+      bPen.classList.add('on');
+      refreshBar();
+    }
+  }
+
+  // ---- v27c: price and time tags on the drawing crosshair ----
+  {
+    const cs27 = document.createElement('style');
+    cs27.textContent = '#xpl,#xtl{position:absolute;z-index:9;pointer-events:none;display:none;background:#2962FF;color:#fff;font:600 11px system-ui,sans-serif;text-align:center;padding:3px 4px;border-radius:3px;white-space:nowrap;font-variant-numeric:tabular-nums}';
+    document.head.appendChild(cs27);
+    const pl2 = el('div', 'xpl', chartEl), tl2 = el('div', 'xtl', chartEl);
+    const dot = document.getElementById('xd');
+    const fmtT = t => {
+      const d = new Date(t * 1000);
+      return gran >= 86400
+        ? d.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })
+        : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    };
+    function lab() {
+      requestAnimationFrame(lab);
+      if (!dot || dot.style.display === 'none') { pl2.style.display = 'none'; tl2.style.display = 'none'; return; }
+      const x = parseFloat(dot.style.left), y = parseFloat(dot.style.top);
+      if (isNaN(x) || isNaN(y)) return;
+      const a = area(), p = series.coordinateToPrice(y), l = ts.coordinateToLogical(x), t = l === null ? null : l2t(l);
+      if (p !== null) {
+        pl2.textContent = p.toFixed(prec);
+        pl2.style.display = 'block';
+        pl2.style.left = a.pw + 'px';
+        pl2.style.width = (a.W - a.pw) + 'px';
+        pl2.style.top = (y - 10) + 'px';
+      }
+      if (t !== null) {
+        tl2.textContent = fmtT(t);
+        tl2.style.display = 'block';
+        tl2.style.top = (a.ph + 3) + 'px';
+        tl2.style.left = Math.max(0, Math.min(a.W - 120, x - 55)) + 'px';
+      }
+    }
+    lab();
+  }
+  
 })();
