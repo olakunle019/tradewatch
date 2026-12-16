@@ -1965,29 +1965,7 @@ connect();
     }
     lab();
   }
-    // ---- v28: temporary drawing readout (remove later) ----
-  {
-    const dbg = document.createElement('div');
-    dbg.style.cssText = 'position:absolute;left:8px;top:90px;z-index:20;background:rgba(0,0,0,.72);color:#9f9;font:10px/1.3 monospace;padding:4px 6px;pointer-events:none;white-space:pre;max-width:92%';
-    chartEl.appendChild(dbg);
-    const iso = t => new Date(t * 1000).toISOString().slice(5, 16);
-    let n20 = 0;
-    function show() {
-      requestAnimationFrame(show);
-      if (++n20 % 20) return;
-      try {
-        const r = ts.getVisibleLogicalRange(), n = times.length;
-        let s = 'tf=' + gran + ' n=' + n + ' [' + (n ? iso(times[0]) + ' .. ' + iso(times[n - 1]) : '-') + ']\n';
-        s += 'view ' + (r ? r.from.toFixed(1) + '..' + r.to.toFixed(1) : '-') + '\n';
-        list.slice(-3).forEach(d => {
-          const q = d.pts[0], l = t2l(q.t), x = l === null ? null : ts.logicalToCoordinate(l), y = Y(q.p);
-          s += d.type + ' ' + iso(q.t) + ' l=' + (l === null ? 'null' : l.toFixed(1)) + ' x=' + (x === null ? 'null' : Math.round(x)) + ' y=' + (y === null ? 'null' : Math.round(y)) + '\n';
-        });
-        dbg.textContent = s;
-      } catch (e) { dbg.textContent = 'readout error: ' + e.message; }
-    }
-    show();
-  }
+    
     // ---- v29: steady drawing positions near the newest candle ----
   {
     const edgeX = l => {
