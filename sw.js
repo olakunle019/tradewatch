@@ -7,15 +7,18 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'Tradewatch', {
     body: d.body || 'Price alert',
     tag: d.tag || 'tw-alert',
-    data: { url: d.url || './' }
+    data: { url: d.url || './', sym: d.sym || '' }
   }));
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || './';
+  const data = e.notification.data || {};
+  const url = data.url || './';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    for (const c of cs) { if ('focus' in c) return c.focus(); }
-    return self.clients.openWindow(url);
+    const c = cs[0];
+    if (!c) return self.clients.openWindow(url);
+    if (data.sym) c.postMessage({ type: 'open-pair', sym: data.sym });
+    return c.focus().catch(() => self.clients.openWindow(url));
   }));
 });
