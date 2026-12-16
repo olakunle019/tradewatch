@@ -2063,4 +2063,27 @@ connect();
     };
     dirty = true;
   }
+    // ---- v31: tapping a notification opens that pair ----
+  {
+    const openPair = sym => {
+      if (typeof sym !== 'string' || !/^[A-Za-z0-9_]{2,20}$/.test(sym)) return;
+      if (all.length && !all.some(x => x.symbol === sym)) return;
+      if (sym === cur) return;
+      cur = sym;
+      store.set('sym', cur);
+      retries = 0;
+      sh.hidden = true;
+      mn.hidden = true;
+      if (all.length) { renderList(); subscribe(); }
+    };
+    try {
+      const p = new URLSearchParams(location.search).get('pair');
+      if (p) { openPair(p); history.replaceState(null, '', location.pathname); }
+    } catch (e) {}
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', e => {
+        if (e.data && e.data.type === 'open-pair') openPair(e.data.sym);
+      });
+    }
+  }
 })();
