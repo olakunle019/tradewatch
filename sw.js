@@ -14,11 +14,19 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const data = e.notification.data || {};
-  const url = data.url || './';
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    const c = cs[0];
-    if (!c) return self.clients.openWindow(url);
-    if (data.sym) c.postMessage({ type: 'open-pair', sym: data.sym });
-    return c.focus().catch(() => self.clients.openWindow(url));
-  }));
+  const sym = data.sym || String(e.notification.tag || '').split('|')[0];
+  const url = new URL('./' + (sym ? '?pair=' + encodeURIComponent(sym) : ''), self.registration.scope).href;
+  e.waitUntil((async () => {
+    if (sym) {
+      try {
+        const c = await caches.open('tw-nav');
+        await c.put('/tradewatch/tw-pair', new Response(JSON.stringify({ sym: sym, t: Date.now() })));
+      } catch (x) {}
+    }
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = cs[0];
+    if (!w) return self.clients.openWindow(url);
+    if (sym) w.postMessage({ type: 'open-pair', sym: sym });
+    try { return await w.focus(); } catch (x) { return self.clients.openWindow(url); }
+  })());
 });
