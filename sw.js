@@ -1,4 +1,4 @@
-const SWV = 'sw3';
+const SWV = 'sw4';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('message', e => {
@@ -8,11 +8,18 @@ self.addEventListener('message', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Tradewatch', {
-    body: d.body || 'Price alert',
-    tag: d.tag || 'tw-alert',
-    data: { url: d.url || './', sym: d.sym || '' }
-  }));
+  e.waitUntil((async () => {
+    const shown = self.registration.showNotification(d.title || 'Tradewatch', {
+      body: d.body || 'Price alert',
+      tag: d.tag || 'tw-alert',
+      data: { url: d.url || './', sym: d.sym || '' }
+    });
+    try {
+      const c = await caches.open('tw-nav');
+      await c.put('/tradewatch/tw-push', new Response(JSON.stringify({ tag: d.tag || '', t: Date.now() })));
+    } catch (x) {}
+    await shown;
+  })());
 });
 
 self.addEventListener('notificationclick', e => {
