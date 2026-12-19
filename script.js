@@ -2082,4 +2082,21 @@ connect();
       });
     }
   }
+    // ---- v32: make sure the chart really shows the selected pair ----
+  {
+    let shownSym = '', lastSub = 0, tries = 0, lastCur = cur;
+    const sdS = series.setData;
+    series.setData = d => { if (d.length) { shownSym = cur; tries = 0; } sdS(d); };
+    const subS = subscribe;
+    subscribe = function () { lastSub = Date.now(); subS(); };
+    setInterval(() => {
+      if (cur !== lastCur) { lastCur = cur; tries = 0; }
+      if (!all.length || cur === shownSym || Date.now() - lastSub < 3500 || tries >= 3) return;
+      tries++;
+      setStatus('Loading ' + nice(cur) + '…');
+      lastSub = Date.now();
+      attempt = 0;
+      connect();
+    }, 1500);
+  }
 })();
