@@ -2041,23 +2041,41 @@ connect();
     };
     dirty = true;
   }
-    // ---- v31: tapping a notification opens that pair ----
+      // ---- v31: tapping a notification opens that pair ----
   {
     const openPair = sym => {
-      if (typeof sym !== 'string' || !/^[A-Za-z0-9_]{2,20}$/.test(sym)) return;
-      if (all.length && !all.some(x => x.symbol === sym)) return;
-      if (sym === cur) return;
-      cur = sym;
-      store.set('sym', cur);
-      retries = 0;
-      sh.hidden = true;
-      mn.hidden = true;
-      if (all.length) { renderList(); subscribe(); }
+      if (typeof sym !== 'string' || !/^[A-Za-z0-9_]{2,20}$/.test(sym)) return false;
+      if (all.length && !all.some(x => x.symbol === sym)) return false;
+      if (sym !== cur) {
+        cur = sym;
+        store.set('sym', cur);
+        retries = 0;
+        sh.hidden = true;
+        mn.hidden = true;
+        if (all.length) { renderList(); subscribe(); }
+      }
+      setStatus('Opened ' + nice(sym) + ' from alert');
+      setTimeout(() => setStatus('Live'), 3000);
+      return true;
+    };
+    const pending = () => {
+      if (!window.caches) return;
+      caches.open('tw-nav').then(c => c.match('/tradewatch/tw-pair').then(r => {
+        if (!r) return;
+        return r.json().then(d => {
+          c.delete('/tradewatch/tw-pair');
+          if (d && Date.now() - d.t < 180000) openPair(d.sym);
+        });
+      })).catch(() => {});
     };
     try {
       const p = new URLSearchParams(location.search).get('pair');
       if (p) { openPair(p); history.replaceState(null, '', location.pathname); }
     } catch (e) {}
+    pending();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pending(); });
+    addEventListener('focus', pending);
+    addEventListener('pageshow', pending);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', e => {
         if (e.data && e.data.type === 'open-pair') openPair(e.data.sym);
