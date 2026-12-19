@@ -2099,7 +2099,7 @@ connect();
       connect();
     }, 1500);
   }
-    // ---- v33: alert-tap diagnostics ----
+      // ---- v33: alert diagnostics box ----
   {
     if ('serviceWorker' in navigator) {
       let ver = '';
@@ -2108,15 +2108,23 @@ connect();
       setTimeout(() => {
         if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'ver' });
       }, 1500);
+      const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:50%;top:28%;transform:translateX(-50%);z-index:99;background:rgba(0,0,0,.85);color:#fff;font:12px/1.5 monospace;padding:8px 10px;border-radius:8px;white-space:pre;display:none;max-width:94vw';
+      box.onclick = () => { box.style.display = 'none'; };
+      document.body.appendChild(box);
+      const hm = t => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const rd = (c, k) => c.match('/tradewatch/' + k).then(r => (r ? r.json() : null));
       setTimeout(() => {
-        const show = tap => {
-          setStatus('Alert helper: ' + (ver || 'old or off') + (tap ? ' | last tap: ' + tap : ' | no tap yet'), !ver);
-          setTimeout(() => setStatus('Live'), 9000);
-        };
-        if (!window.caches) { show(''); return; }
-        caches.open('tw-nav').then(c => c.match('/tradewatch/tw-log')).then(r => r ? r.json() : null)
-          .then(d => show(d ? d.tag + ' (' + Math.round((Date.now() - d.t) / 1000) + 's ago)' : ''))
-          .catch(() => show(''));
+        if (!window.caches) return;
+        caches.open('tw-nav').then(c => Promise.all([rd(c, 'tw-push'), rd(c, 'tw-log')])).then(a => {
+          const p = a[0], t = a[1];
+          box.textContent = 'Alert helper: ' + (ver || 'old or off') +
+            '\nlast push arrived: ' + (p ? hm(p.t) + '  ' + p.tag : 'none') +
+            '\nlast tap: ' + (t ? hm(t.t) + '  ' + t.tag : 'none') +
+            '\nnow: ' + hm(Date.now()) + '   (tap to hide)';
+          box.style.display = 'block';
+          setTimeout(() => { box.style.display = 'none'; }, 25000);
+        }).catch(() => {});
       }, 3500);
     }
   }
