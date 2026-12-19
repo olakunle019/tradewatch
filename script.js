@@ -2099,4 +2099,26 @@ connect();
       connect();
     }, 1500);
   }
+    // ---- v33: alert-tap diagnostics ----
+  {
+    if ('serviceWorker' in navigator) {
+      let ver = '';
+      navigator.serviceWorker.getRegistration().then(r => { if (r) r.update(); }).catch(() => {});
+      navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'ver') ver = e.data.v; });
+      setTimeout(() => {
+        if (navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: 'ver' });
+      }, 1500);
+      setTimeout(() => {
+        const show = tap => {
+          setStatus('Alert helper: ' + (ver || 'old or off') + (tap ? ' | last tap: ' + tap : ' | no tap yet'), !ver);
+          setTimeout(() => setStatus('Live'), 9000);
+        };
+        if (!window.caches) { show(''); return; }
+        caches.open('tw-nav').then(c => c.match('/tradewatch/tw-log')).then(r => r ? r.json() : null)
+          .then(d => show(d ? d.tag + ' (' + Math.round((Date.now() - d.t) / 1000) + 's ago)' : ''))
+          .catch(() => show(''));
+      }, 3500);
+    }
+  }
+  
 })();
