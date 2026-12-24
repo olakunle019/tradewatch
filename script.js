@@ -2128,5 +2128,69 @@ connect();
       }, 3500);
     }
   }
+    // ---- v34: remove test boxes, lock page zoom ----
+  try {
+    [...chartEl.children, ...document.body.children].forEach(n => {
+      const s = n && n.style;
+      if (s && /monospace/.test(s.fontFamily) && (s.zIndex === '20' || s.zIndex === '99')) n.remove();
+    });
+    const vp = document.querySelector('meta[name="viewport"]');
+    if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+    const zs = document.createElement('style');
+    zs.textContent = 'html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;overscroll-behavior:none}input,select,textarea{font-size:16px!important}';
+    document.head.appendChild(zs);
+  } catch (e) {}
+
+  // ---- v35: favourite star in the pair list ----
+  try {
+    const getF = () => { try { const a = JSON.parse(store.get('favs', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+    const fcss = document.createElement('style');
+    fcss.textContent = '.fr{display:flex;align-items:center;border-bottom:1px solid var(--line)}.fr .it{flex:1;border-bottom:0}.fs{flex:none;width:48px;height:46px;border:0;background:transparent;color:var(--mute);font-size:22px;line-height:1}.fs.on{color:#F5A623}';
+    document.head.appendChild(fcss);
+    function renderFav() {
+      const keep = sl.scrollTop, t = norm(sq.value), fv = new Set(getF());
+      const rows = all.filter(x => !t || norm(x.display_name + x.symbol).includes(t));
+      sl.textContent = '';
+      const section = (title, items) => {
+        if (!items.length) return;
+        const h = document.createElement('div');
+        h.className = 'gh';
+        h.textContent = title;
+        sl.appendChild(h);
+        items.forEach(x => {
+          const row = document.createElement('div');
+          row.className = 'fr';
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'it' + (x.symbol === cur ? ' on' : '');
+          b.textContent = x.display_name;
+          b.onclick = () => { pick(x.symbol); sh.hidden = true; };
+          const s = document.createElement('button');
+          s.type = 'button';
+          s.className = 'fs' + (fv.has(x.symbol) ? ' on' : '');
+          s.textContent = fv.has(x.symbol) ? '★' : '☆';
+          s.setAttribute('aria-label', 'Favourite');
+          s.onclick = e => {
+            e.stopPropagation();
+            const a = getF(), i = a.indexOf(x.symbol);
+            if (i < 0) a.push(x.symbol); else a.splice(i, 1);
+            store.set('favs', JSON.stringify(a));
+            renderFav();
+          };
+          row.appendChild(b);
+          row.appendChild(s);
+          sl.appendChild(row);
+        });
+      };
+      section('Favourites', rows.filter(x => fv.has(x.symbol)));
+      GROUPS.forEach(g => section(g, rows.filter(x => x.group === g)));
+      sl.scrollTop = keep;
+    }
+    const po = pill.onclick;
+    pill.onclick = e => { if (po) po(e); renderFav(); };
+    const so = sq.oninput;
+    sq.oninput = e => { if (so) so(e); renderFav(); };
+  } catch (e) {}
   
 })();
