@@ -2351,5 +2351,12 @@ connect();
     layout();
     schedule(true);
   } catch (e) {}
-  
+   // ---- v37: group order ----
+  try {
+    const order = ['Metals', 'Crypto', 'Forex', 'Indices', 'Synthetic'];
+    GROUPS.length = 0;
+    order.forEach(g => GROUPS.push(g));
+    all.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) ||
+      a.display_name.localeCompare(b.display_name, undefined, { numeric: true }));
+  } catch (e) {} 
 })();
