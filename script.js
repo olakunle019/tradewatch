@@ -2192,5 +2192,164 @@ connect();
     const so = sq.oninput;
     sq.oninput = e => { if (so) so(e); renderFav(); };
   } catch (e) {}
+    // ---- v36: indicators (SMA, EMA, Bollinger, RSI) ----
+  try {
+    const WKS = 604800;
+    let on = {};
+    try { on = JSON.parse(store.get('inds', '{}')) || {}; } catch (e) { on = {}; }
+    let bars = [], timer = null, wantFull = false;
+    const S = {};
+    const sma = (c, n) => { const o = new Array(c.length).fill(null); let s = 0; for (let i = 0; i < c.length; i++) { s += c[i]; if (i >= n) s -= c[i - n]; if (i >= n - 1) o[i] = s / n; } return o; };
+    const ema = (c, n) => {
+      const o = new Array(c.length).fill(null);
+      if (c.length < n) return o;
+      let e = 0;
+      for (let i = 0; i < n; i++) e += c[i];
+      e /= n; o[n - 1] = e;
+      const k = 2 / (n + 1);
+      for (let i = n; i < c.length; i++) { e = c[i] * k + e * (1 - k); o[i] = e; }
+      return o;
+    };
+    const boll = (c, n, m) => {
+      const mid = sma(c, n), up = new Array(c.length).fill(null), lo = new Array(c.length).fill(null);
+      for (let i = n - 1; i < c.length; i++) {
+        let v = 0;
+        for (let j = i - n + 1; j <= i; j++) v += (c[j] - mid[i]) * (c[j] - mid[i]);
+        const sd = Math.sqrt(v / n);
+        up[i] = mid[i] + m * sd; lo[i] = mid[i] - m * sd;
+      }
+      return { mid: mid, up: up, lo: lo };
+    };
+    const rsi = (c, n) => {
+      const o = new Array(c.length).fill(null);
+      if (c.length <= n) return o;
+      let g = 0, l = 0;
+      for (let i = 1; i <= n; i++) { const d = c[i] - c[i - 1]; if (d >= 0) g += d; else l -= d; }
+      g /= n; l /= n;
+      o[n] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+      for (let i = n + 1; i < c.length; i++) {
+        const d = c[i] - c[i - 1];
+        g = (g * (n - 1) + (d > 0 ? d : 0)) / n;
+        l = (l * (n - 1) + (d < 0 ? -d : 0)) / n;
+        o[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+      }
+      return o;
+    };
+    const pts = (t, v) => { const o = []; for (let i = 0; i < v.length; i++) if (v[i] !== null) o.push({ time: t[i], value: v[i] }); return o; };
+
+    const base = { lineWidth: 1, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
+    const defs = {
+      sma: { color: '#2962FF', lineWidth: 2 },
+      ema: { color: '#FF9800', lineWidth: 2 },
+      bbu: { color: '#9C27B0' },
+      bbl: { color: '#9C27B0' },
+      bbm: { color: '#9C27B0', lineStyle: 2 },
+      rsi: { color: '#7E57C2', lineWidth: 2, priceScaleId: 'rsi', autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }
+    };
+    function ensure(k) {
+      if (S[k]) return S[k];
+      S[k] = chart.addLineSeries(Object.assign({}, base, defs[k]));
+      if (k === 'rsi') {
+        chart.priceScale('rsi').applyOptions({ scaleMargins: { top: 0.74, bottom: 0.04 }, visible: false });
+        [30, 70].forEach(p => S.rsi.createPriceLine({ price: p, color: '#787B86', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' }));
+      }
+      return S[k];
+    }
+    const lg = document.createElement('div');
+    lg.style.cssText = 'position:absolute;left:12px;top:78px;z-index:6;pointer-events:none;font-size:11px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums';
+    chartEl.appendChild(lg);
+
+    function layout() {
+      try { chart.priceScale('right').applyOptions({ scaleMargins: on.rsi ? { top: 0.08, bottom: 0.32 } : { top: 0.2, bottom: 0.1 } }); } catch (e) {}
+    }
+    function apply(full) {
+      const live = gran === WKS ? [] : bars;
+      const t = live.map(b => b.time), c = live.map(b => b.close), items = [];
+      const put = (k, v) => {
+        try {
+          const sr = ensure(k);
+          if (full) sr.setData(pts(t, v));
+          else { const i = v.length - 1; if (i >= 0 && v[i] !== null) sr.update({ time: t[i], value: v[i] }); }
+        } catch (e) {}
+      };
+      const clear = ks => ks.forEach(k => { if (S[k]) { try { S[k].setData([]); } catch (e) {} } });
+      const last = v => (v.length && v[v.length - 1] !== null ? v[v.length - 1] : null);
+      const f = v => (v === null ? '-' : v.toFixed(prec));
+      if (on.sma) { const v = sma(c, 20); put('sma', v); items.push(['SMA 20', f(last(v)), defs.sma.color]); } else clear(['sma']);
+      if (on.ema) { const v = ema(c, 50); put('ema', v); items.push(['EMA 50', f(last(v)), defs.ema.color]); } else clear(['ema']);
+      if (on.bb) { const b = boll(c, 20, 2); put('bbu', b.up); put('bbl', b.lo); put('bbm', b.mid); items.push(['BB 20,2', f(last(b.mid)), defs.bbu.color]); } else clear(['bbu', 'bbl', 'bbm']);
+      if (on.rsi) { const v = rsi(c, 14); put('rsi', v); const x = last(v); items.push(['RSI 14', x === null ? '-' : x.toFixed(1), defs.rsi.color]); } else clear(['rsi']);
+      lg.innerHTML = gran === WKS && Object.keys(on).some(k => on[k]) ? '<span style="color:#787B86">Indicators are not available on 1W</span>' :
+        items.map(i => '<span style="color:' + i[2] + '">' + i[0] + ' ' + i[1] + '</span>').join('&nbsp;&nbsp;');
+    }
+    function schedule(full) {
+      wantFull = wantFull || full;
+      if (timer) return;
+      timer = setTimeout(() => { timer = null; const fl = wantFull; wantFull = false; apply(fl); }, 300);
+    }
+    function feed(raw) {
+      if (typeof raw !== 'string' || (raw.indexOf('"candles"') < 0 && raw.indexOf('"ohlc"') < 0)) return;
+      const d = JSON.parse(raw);
+      if (d.msg_type === 'candles') {
+        const q = d.echo_req || {};
+        if (q.ticks_history !== cur || q.granularity !== gran || !d.candles) return;
+        const arr = d.candles.map(x => ({ time: x.epoch, open: +x.open, high: +x.high, low: +x.low, close: +x.close }));
+        if (d.req_id >= 9000) {
+          if (!bars.length) return;
+          const first = bars[0].time, fresh = arr.filter(b => b.time < first);
+          if (fresh.length) { bars = fresh.concat(bars); schedule(true); }
+        } else { bars = arr; schedule(true); }
+      } else if (d.msg_type === 'ohlc') {
+        const o = d.ohlc;
+        if (!o || o.symbol !== cur || +o.granularity !== gran) return;
+        const b = { time: +o.open_time, open: +o.open, high: +o.high, low: +o.low, close: +o.close }, n = bars.length;
+        if (n && bars[n - 1].time === b.time) bars[n - 1] = b;
+        else if (!n || b.time > bars[n - 1].time) bars.push(b);
+        schedule(false);
+      }
+    }
+    const hookX = sock => {
+      const h = sock && sock.onmessage;
+      if (!h || sock.__ix) return;
+      sock.__ix = true;
+      sock.onmessage = e => { try { feed(e.data); } catch (x) {} h(e); };
+    };
+    hookX(ws);
+    const connX = connect;
+    connect = function () { connX(); hookX(ws); };
+    const subX = subscribe;
+    subscribe = function () { bars = []; schedule(true); subX(); };
+
+    const icss = document.createElement('style');
+    icss.textContent = '#indp{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}#indp[hidden]{display:none}#indc{width:100%;background:var(--panel);color:var(--text);border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))}#indc h3{margin:0 0 6px;font-size:16px}.ir{display:flex;align-items:center;justify-content:space-between;padding:14px 4px;border-bottom:1px solid var(--line);font-size:16px}.ir button{min-width:64px;padding:8px 14px;border-radius:18px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:14px}.ir button.on{background:var(--accent);border-color:var(--accent);color:#fff}';
+    document.head.appendChild(icss);
+    const ip = el('div', 'indp', document.body), ic = el('div', 'indc', ip);
+    ip.hidden = true;
+    ip.onclick = e => { if (e.target === ip) ip.hidden = true; };
+    const names = { sma: 'Moving average (SMA 20)', ema: 'Moving average (EMA 50)', bb: 'Bollinger Bands (20, 2)', rsi: 'RSI (14)' };
+    function openInd() {
+      ic.textContent = '';
+      el('h3', '', ic, 'Indicators');
+      Object.keys(names).forEach(k => {
+        const row = el('div', '', ic);
+        row.className = 'ir';
+        el('span', '', row, names[k]);
+        const b = el('button', '', row, on[k] ? 'On' : 'Off');
+        b.className = on[k] ? 'on' : '';
+        b.onclick = () => {
+          on[k] = !on[k];
+          store.set('inds', JSON.stringify(on));
+          b.textContent = on[k] ? 'On' : 'Off';
+          b.className = on[k] ? 'on' : '';
+          layout();
+          schedule(true);
+        };
+      });
+      ip.hidden = false;
+    }
+    bFx.onclick = openInd;
+    layout();
+    schedule(true);
+  } catch (e) {}
   
 })();
