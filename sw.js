@@ -11,7 +11,7 @@ self.addEventListener('push', e => {
   e.waitUntil((async () => {
     const shown = self.registration.showNotification(d.title || 'Tradewatch', {
       body: d.body || 'Price alert',
-      tag: d.tag || 'tw-alert',
+      tag: (d.tag || 'tw-alert') + '|' + Date.now(),
       data: { url: d.url || './', sym: d.sym || '' }
     });
     try {
