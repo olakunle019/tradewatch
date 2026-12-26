@@ -2359,4 +2359,74 @@ connect();
     all.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) ||
       a.display_name.localeCompare(b.display_name, undefined, { numeric: true }));
   } catch (e) {} 
+    // ---- v38: collapsible categories in the pair list ----
+  try {
+    const getF2 = () => { try { const a = JSON.parse(store.get('favs', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+    const ccss = document.createElement('style');
+    ccss.textContent = '.fr{display:flex;align-items:center;border-bottom:1px solid var(--line)}.fr .it{flex:1;border-bottom:0}.fs{flex:none;width:48px;height:46px;border:0;background:transparent;color:var(--mute);font-size:22px;line-height:1}.fs.on{color:#F5A623}.ch{display:flex;justify-content:space-between;align-items:center;width:100%;padding:15px 6px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);font-size:16px;text-align:left}.ch span{color:var(--mute);font-size:14px}.nm{padding:16px 6px;color:var(--mute)}';
+    document.head.appendChild(ccss);
+    const ORDER = ['Metals', 'Crypto', 'Forex', 'Indices', 'Synthetic'];
+    let open = new Set(['Favourites']);
+    function renderCat() {
+      const keep = sl.scrollTop, t = norm(sq.value), fv = new Set(getF2());
+      const rows = all.filter(x => !t || norm(x.display_name + x.symbol).includes(t));
+      const names = ORDER.concat([...new Set(all.map(x => x.group))].filter(g => ORDER.indexOf(g) < 0));
+      sl.textContent = '';
+      const cats = [['Favourites', rows.filter(x => fv.has(x.symbol))]].concat(names.map(g => [g, rows.filter(x => x.group === g)]));
+      let shown = 0;
+      cats.forEach(cat => {
+        const title = cat[0], items = cat[1];
+        if (!items.length) return;
+        shown++;
+        const isOpen = !!t || open.has(title);
+        const h = document.createElement('button');
+        h.type = 'button';
+        h.className = 'ch';
+        const lab = document.createElement('b');
+        lab.textContent = (title === 'Favourites' ? '★ ' : '') + title;
+        const meta = document.createElement('span');
+        meta.textContent = items.length + '   ' + (isOpen ? '▾' : '▸');
+        h.appendChild(lab);
+        h.appendChild(meta);
+        h.onclick = () => { if (t) return; if (open.has(title)) open.delete(title); else open.add(title); renderCat(); };
+        sl.appendChild(h);
+        if (!isOpen) return;
+        items.forEach(x => {
+          const row = document.createElement('div');
+          row.className = 'fr';
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'it' + (x.symbol === cur ? ' on' : '');
+          b.textContent = x.display_name;
+          b.onclick = () => { pick(x.symbol); sh.hidden = true; };
+          const s = document.createElement('button');
+          s.type = 'button';
+          s.className = 'fs' + (fv.has(x.symbol) ? ' on' : '');
+          s.textContent = fv.has(x.symbol) ? '★' : '☆';
+          s.setAttribute('aria-label', 'Favourite');
+          s.onclick = e => {
+            e.stopPropagation();
+            const a = getF2(), i = a.indexOf(x.symbol);
+            if (i < 0) a.push(x.symbol); else a.splice(i, 1);
+            store.set('favs', JSON.stringify(a));
+            renderCat();
+          };
+          row.appendChild(b);
+          row.appendChild(s);
+          sl.appendChild(row);
+        });
+      });
+      if (!shown) { const n = document.createElement('div'); n.className = 'nm'; n.textContent = 'No match'; sl.appendChild(n); }
+      sl.scrollTop = keep;
+    }
+    const po2 = pill.onclick;
+    pill.onclick = e => {
+      if (po2) po2(e);
+      const me = all.find(x => x.symbol === cur);
+      open = new Set(['Favourites', me ? me.group : '']);
+      renderCat();
+    };
+    const so2 = sq.oninput;
+    sq.oninput = e => { if (so2) so2(e); renderCat(); };
+  } catch (e) {}
 })();
